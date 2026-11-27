@@ -1,0 +1,6 @@
+{
+  "name": "Sistema de Gestión de Compost",
+  "description": "Plataforma integral para el control, trazabilidad, monitoreo térmico, despachos y agenda de entregas de pilas de compostaje.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

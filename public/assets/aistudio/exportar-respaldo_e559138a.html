@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exportar respaldo - Compost</title>
+    <style>
+        body { font-family: sans-serif; max-width: 400px; margin: 2rem auto; padding: 1rem; text-align: center; }
+        h1 { font-size: 1.3rem; }
+        p { color: #555; margin: 1rem 0; }
+        .btn { display: inline-block; padding: 12px 24px; background: #28a745; color: white; border: none; border-radius: 8px; font-size: 1rem; cursor: pointer; text-decoration: none; margin: 0.5rem; }
+        .btn:hover { background: #218838; }
+        .warn { background: #ffc107; color: #000; }
+        .warn:hover { background: #e0a800; }
+    </style>
+</head>
+<body>
+    <h1>📤 Exportar respaldo de datos</h1>
+    <p><strong>Importante:</strong> Abre este archivo en la <strong>misma carpeta</strong> donde tienes el aplicativo de compost (index.html), y con el <strong>mismo navegador</strong> donde usas la app. Así podrá leer los datos guardados en la tablet.</p>
+    <button class="btn" onclick="exportar()">Descargar respaldo (JSON)</button>
+    <p style="font-size: 0.9rem;">Después pasa el archivo al PC y en la app del PC usa <strong>Importar datos</strong>.</p>
+
+    <script>
+        function exportar() {
+            var piles = [];
+            var dailyRecords = [];
+            var vegetableMaterials = [];
+            var compostSales = [];
+            var compostInventory = { bulk: 0, sifted: 0 };
+            var siftedDeliverySchedules = [];
+
+            try {
+                if (localStorage.getItem('compostPiles'))
+                    piles = JSON.parse(localStorage.getItem('compostPiles'));
+                if (localStorage.getItem('compostRecords'))
+                    dailyRecords = JSON.parse(localStorage.getItem('compostRecords'));
+                if (localStorage.getItem('vegetableMaterials'))
+                    vegetableMaterials = JSON.parse(localStorage.getItem('vegetableMaterials'));
+                if (localStorage.getItem('compostSales'))
+                    compostSales = JSON.parse(localStorage.getItem('compostSales'));
+                if (localStorage.getItem('compostInventory'))
+                    compostInventory = JSON.parse(localStorage.getItem('compostInventory'));
+                if (localStorage.getItem('siftedDeliverySchedules'))
+                    siftedDeliverySchedules = JSON.parse(localStorage.getItem('siftedDeliverySchedules'));
+            } catch (e) {
+                alert('Error leyendo datos: ' + e.message);
+                return;
+            }
+
+            var backup = {
+                version: '1.0',
+                exportedAt: new Date().toISOString(),
+                piles: piles,
+                dailyRecords: dailyRecords,
+                vegetableMaterials: vegetableMaterials,
+                compostSales: compostSales,
+                compostInventory: compostInventory,
+                siftedDeliverySchedules: siftedDeliverySchedules
+            };
+
+            var filename = 'compost-respaldo-' + new Date().toISOString().slice(0, 10) + '.json';
+            var blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            var url = URL.createObjectURL(blob);
+
+            // Tablet/móvil: en muchos navegadores a.click() no descarga → usar Compartir o abrir en nueva pestaña
+            var isTabletOrMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+
+            if (isTabletOrMobile && navigator.share) {
+                var file = new File([blob], filename, { type: 'application/json' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    navigator.share({
+                        title: 'Respaldo Compost',
+                        text: 'Respaldo de datos. Guarda o envía este archivo y en el PC usa Importar datos.',
+                        files: [file]
+                    }).then(function () {
+                        URL.revokeObjectURL(url);
+                        alert('Listo. Elige "Guardar en Drive", "Correo" o "Guardar en archivos" y luego en el PC usa "Importar datos".');
+                    }).catch(function (err) {
+                        if (err.name !== 'AbortError') abrirEnNuevaPestana(url);
+                        URL.revokeObjectURL(url);
+                    });
+                    return;
+                }
+            }
+
+            if (isTabletOrMobile) {
+                abrirEnNuevaPestana(url);
+                return;
+            }
+
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+            alert('Respaldo descargado. Pilas: ' + piles.length + ', Registros: ' + dailyRecords.length + '. En el PC usa "Importar datos".');
+        }
+
+        function abrirEnNuevaPestana(url) {
+            var w = window.open(url, '_blank');
+            if (w) {
+                URL.revokeObjectURL(url);
+                alert('Se abrió en otra pestaña. Usa el menú del navegador (⋮) → "Compartir" o "Descargar" / "Guardar", luego en el PC usa "Importar datos".');
+            } else {
+                URL.revokeObjectURL(url);
+                alert('Si no se descargó, permite ventanas emergentes para este sitio e inténtalo de nuevo.');
+            }
+        }
+    </script>
+</body>
+</html>
