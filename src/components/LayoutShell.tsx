@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {!isCollapsed && (
                 <div className="min-w-0">
                   <p className="text-sm font-bold tracking-wide uppercase text-white truncate">
-                    COMPOSTOPS
+                    COMPOST MG
                   </p>
                   <p className="text-[11px] text-slate-300 leading-tight mt-0.5">
                     Control y seguimiento de pilas de compostaje.
