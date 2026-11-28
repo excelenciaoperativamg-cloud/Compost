@@ -107,7 +107,8 @@ export function getFirebaseConfigFromEnvOrStorage(): FirebaseConfig | null {
 
   const combinedEnv =
     (import.meta.env.VITE_FIREBASE as string | undefined) ||
-    (import.meta.env.VITE_FIREBASE_CONFIG as string | undefined);
+    (import.meta.env.VITE_FIREBASE_CONFIG as string | undefined) ||
+    envApiKey;
   return parseFirebaseConfigText(combinedEnv);
 }
 
