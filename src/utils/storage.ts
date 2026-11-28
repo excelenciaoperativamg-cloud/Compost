@@ -43,23 +43,49 @@ let cachedApp: FirebaseApp | null = null;
 let cachedDb: Firestore | null = null;
 let cachedConfigKey = '';
 
+function parseFirebaseConfigText(raw?: string): FirebaseConfig | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirebaseConfig>;
+    if (parsed.apiKey && parsed.projectId) {
+      return {
+        apiKey: parsed.apiKey,
+        authDomain: parsed.authDomain || `${parsed.projectId}.firebaseapp.com`,
+        projectId: parsed.projectId,
+        storageBucket: parsed.storageBucket || `${parsed.projectId}.firebasestorage.app`,
+        messagingSenderId: parsed.messagingSenderId || '',
+        appId: parsed.appId || '',
+        measurementId: parsed.measurementId,
+      };
+    }
+  } catch {
+    // fall back to extracting key/value pairs from JS snippet
+  }
+
+  const extract = (key: string): string | undefined => {
+    const regex = new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`);
+    return raw.match(regex)?.[1]?.trim() || undefined;
+  };
+  const apiKey = extract('apiKey');
+  const projectId = extract('projectId');
+  if (!apiKey || !projectId) return null;
+
+  return {
+    apiKey,
+    authDomain: extract('authDomain') || `${projectId}.firebaseapp.com`,
+    projectId,
+    storageBucket: extract('storageBucket') || `${projectId}.firebasestorage.app`,
+    messagingSenderId: extract('messagingSenderId') || '',
+    appId: extract('appId') || '',
+    measurementId: extract('measurementId'),
+  };
+}
+
 export function getFirebaseConfigFromEnvOrStorage(): FirebaseConfig | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.firebaseConfig);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<FirebaseConfig>;
-      if (parsed.apiKey && parsed.projectId) {
-        return {
-          apiKey: parsed.apiKey,
-          authDomain: parsed.authDomain || `${parsed.projectId}.firebaseapp.com`,
-          projectId: parsed.projectId,
-          storageBucket: parsed.storageBucket || `${parsed.projectId}.firebasestorage.app`,
-          messagingSenderId: parsed.messagingSenderId || '',
-          appId: parsed.appId || '',
-          measurementId: parsed.measurementId,
-        };
-      }
-    }
+    const localParsed = parseFirebaseConfigText(raw || undefined);
+    if (localParsed) return localParsed;
   } catch {
     // ignore storage parse error and fall back to env vars
   }
@@ -79,7 +105,10 @@ export function getFirebaseConfigFromEnvOrStorage(): FirebaseConfig | null {
     };
   }
 
-  return null;
+  const combinedEnv =
+    (import.meta.env.VITE_FIREBASE as string | undefined) ||
+    (import.meta.env.VITE_FIREBASE_CONFIG as string | undefined);
+  return parseFirebaseConfigText(combinedEnv);
 }
 
 export async function saveRuntimeFirebaseConfig(config: FirebaseConfig | null): Promise<void> {
