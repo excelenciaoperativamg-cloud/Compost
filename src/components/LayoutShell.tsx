@@ -74,8 +74,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Cabecera institucional */}
           <div className="flex items-start justify-between gap-2.5 px-4 pt-5 pb-4 border-b border-white/10">
             <div className={`flex items-center gap-3 min-w-0 ${isCollapsed ? 'justify-center w-full' : ''}`}>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-xs">
-                <Leaf className="h-5 w-5 text-[#dc0000]" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-xs overflow-hidden">
+                <img
+                  src="/assets/aistudio/logo_639f00ab.png"
+                  alt="MG Consultores S.A.S"
+                  className="h-full w-full object-contain"
+                />
               </div>
               {!isCollapsed && (
                 <div className="min-w-0">
