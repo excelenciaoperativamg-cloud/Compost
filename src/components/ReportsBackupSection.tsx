@@ -32,6 +32,7 @@ interface ReportsBackupSectionProps {
   onExportBackup: () => void;
   onImportBackupFile: (file: File) => void;
   onSyncNow: () => Promise<void>;
+  onFirebaseConfigChanged?: () => void;
   syncState: SyncState;
   workspaceUser: User | null;
   workspaceNeedsAuth: boolean;
@@ -53,6 +54,7 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
   onExportBackup,
   onImportBackupFile,
   onSyncNow,
+  onFirebaseConfigChanged,
   syncState,
   workspaceUser,
   workspaceNeedsAuth,
@@ -79,10 +81,38 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
   );
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [snippetInput, setSnippetInput] = useState('');
 
   const envConfigured = Boolean(
     import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID
   );
+
+  const handleParseFirebaseSnippet = (raw: string) => {
+    setSnippetInput(raw);
+    const extract = (key: string): string | null => {
+      const regex = new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`);
+      return raw.match(regex)?.[1]?.trim() || null;
+    };
+    const foundProjectId = extract('projectId');
+    const foundApiKey = extract('apiKey');
+    const foundAppId = extract('appId');
+    const foundAuthDomain = extract('authDomain');
+    const foundStorageBucket = extract('storageBucket');
+    const foundSenderId = extract('messagingSenderId');
+
+    if (foundProjectId) setProjectId(foundProjectId);
+    if (foundApiKey) setApiKey(foundApiKey);
+    if (foundAppId) setAppId(foundAppId);
+    if (foundAuthDomain) setAuthDomain(foundAuthDomain);
+    if (foundStorageBucket) setStorageBucket(foundStorageBucket);
+    if (foundSenderId) setMessagingSenderId(foundSenderId);
+
+    if (foundProjectId && foundApiKey) {
+      setVerifyMessage(
+        `Campos detectados para el proyecto "${foundProjectId}". Pulsa "Guardar y conectar Firestore" para aplicar.`
+      );
+    }
+  };
 
   const handleSaveFirebaseConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +135,7 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
     setSavingConfig(false);
     if (check.ok) {
       await onSyncNow();
+      onFirebaseConfigChanged?.();
     }
   };
 
@@ -117,6 +148,7 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
     setStorageBucket('');
     setMessagingSenderId('');
     setVerifyMessage('Configuración de Firestore desconectada. El sistema usa almacenamiento local.');
+    onFirebaseConfigChanged?.();
   };
 
   const handleVerify = async () => {
@@ -370,9 +402,9 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
               Sincronización en la Nube (Firebase Firestore para Vercel)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {envConfigured
-                ? 'Configurado mediante variables de entorno VITE_FIREBASE_* en el despliegue.'
-                : 'Opcional: define variables VITE_FIREBASE_* en Vercel o guarda tu configuración de proyecto aquí.'}
+              {existingConfig
+                ? `Proyecto configurado: ${existingConfig.projectId}. Puedes pegarlo aquí o definir VITE_FIREBASE_* en Vercel.`
+                : 'Define variables VITE_FIREBASE_* en Vercel o pega tu configuración de Firebase aquí.'}
             </p>
           </div>
 
@@ -404,101 +436,117 @@ export const ReportsBackupSection: React.FC<ReportsBackupSectionProps> = ({
           </div>
         )}
 
-        {!envConfigured && (
-          <form onSubmit={handleSaveFirebaseConfig} className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Project ID
-              </label>
-              <input
-                type="text"
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                placeholder="compostera-8bf68"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Web API Key
-              </label>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="VITE_FIREBASE_API_KEY"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                App ID
-              </label>
-              <input
-                type="text"
-                value={appId}
-                onChange={(e) => setAppId(e.target.value)}
-                placeholder="1:...:web:..."
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Auth Domain (opcional)
-              </label>
-              <input
-                type="text"
-                value={authDomain}
-                onChange={(e) => setAuthDomain(e.target.value)}
-                placeholder="proyecto.firebaseapp.com"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Storage Bucket (opcional)
-              </label>
-              <input
-                type="text"
-                value={storageBucket}
-                onChange={(e) => setStorageBucket(e.target.value)}
-                placeholder="proyecto.firebasestorage.app"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Messaging Sender ID (opcional)
-              </label>
-              <input
-                type="text"
-                value={messagingSenderId}
-                onChange={(e) => setMessagingSenderId(e.target.value)}
-                placeholder="1057270643161"
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
-              />
-            </div>
+        <form onSubmit={handleSaveFirebaseConfig} className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+          <div className="md:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Pegar código <span className="font-mono">firebaseConfig</span> completo (opcional, autocompleta los campos)
+            </label>
+            <textarea
+              rows={3}
+              value={snippetInput}
+              onChange={(e) => handleParseFirebaseSnippet(e.target.value)}
+              placeholder={'const firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  ...\n};'}
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono bg-slate-50/50"
+            />
+          </div>
 
-            <div className="md:col-span-3 flex flex-wrap items-center gap-2 pt-1">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Project ID
+            </label>
+            <input
+              type="text"
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              placeholder="mi-proyecto-firebase"
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Web API Key
+            </label>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder="VITE_FIREBASE_API_KEY"
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              App ID
+            </label>
+            <input
+              type="text"
+              value={appId}
+              onChange={(e) => setAppId(e.target.value)}
+              placeholder="1:...:web:..."
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Auth Domain (opcional)
+            </label>
+            <input
+              type="text"
+              value={authDomain}
+              onChange={(e) => setAuthDomain(e.target.value)}
+              placeholder="proyecto.firebaseapp.com"
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Storage Bucket (opcional)
+            </label>
+            <input
+              type="text"
+              value={storageBucket}
+              onChange={(e) => setStorageBucket(e.target.value)}
+              placeholder="proyecto.firebasestorage.app"
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Messaging Sender ID (opcional)
+            </label>
+            <input
+              type="text"
+              value={messagingSenderId}
+              onChange={(e) => setMessagingSenderId(e.target.value)}
+              placeholder="1234567890"
+              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"
+            />
+          </div>
+
+          <div className="md:col-span-3 flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={savingConfig}
+              className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 cursor-pointer"
+            >
+              {savingConfig ? 'Conectando...' : 'Guardar y conectar Firestore'}
+            </button>
+            {existingConfig && (
               <button
-                type="submit"
-                disabled={savingConfig}
-                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 cursor-pointer"
+                type="button"
+                onClick={handleClearFirebaseConfig}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
-                {savingConfig ? 'Conectando...' : 'Guardar y conectar Firestore'}
+                Desconectar Firestore
               </button>
-              {existingConfig && (
-                <button
-                  type="button"
-                  onClick={handleClearFirebaseConfig}
-                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  Desconectar Firestore
-                </button>
-              )}
-            </div>
-          </form>
-        )}
+            )}
+            {envConfigured && (
+              <span className="text-[11px] text-slate-500">
+                Nota: los campos guardados aquí tienen prioridad sobre VITE_FIREBASE_* en este navegador.
+              </span>
+            )}
+          </div>
+        </form>
       </div>
     </div>
   );

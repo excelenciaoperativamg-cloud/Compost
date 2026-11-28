@@ -1,5 +1,13 @@
 import { initializeApp, getApps, deleteApp, FirebaseApp } from 'firebase/app';
-import { getFirestore, doc, getDoc, setDoc, Firestore } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  Firestore,
+  getDoc,
+  getFirestore,
+  onSnapshot,
+  setDoc,
+} from 'firebase/firestore';
 import {
   BackupPayload,
   CompostInventory,
@@ -19,6 +27,7 @@ const STORAGE_KEYS = {
   inventory: 'compostInventory',
   schedules: 'siftedDeliverySchedules',
   firebaseConfig: 'compostFirebaseConfig',
+  lastCloudSyncAt: 'compostLastCloudSyncAt',
 } as const;
 
 export interface AppDataState {
@@ -35,6 +44,26 @@ let cachedDb: Firestore | null = null;
 let cachedConfigKey = '';
 
 export function getFirebaseConfigFromEnvOrStorage(): FirebaseConfig | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.firebaseConfig);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<FirebaseConfig>;
+      if (parsed.apiKey && parsed.projectId) {
+        return {
+          apiKey: parsed.apiKey,
+          authDomain: parsed.authDomain || `${parsed.projectId}.firebaseapp.com`,
+          projectId: parsed.projectId,
+          storageBucket: parsed.storageBucket || `${parsed.projectId}.firebasestorage.app`,
+          messagingSenderId: parsed.messagingSenderId || '',
+          appId: parsed.appId || '',
+          measurementId: parsed.measurementId,
+        };
+      }
+    }
+  } catch {
+    // ignore storage parse error and fall back to env vars
+  }
+
   const envApiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
   const envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
 
@@ -48,25 +77,6 @@ export function getFirebaseConfigFromEnvOrStorage(): FirebaseConfig | null {
       appId: (import.meta.env.VITE_FIREBASE_APP_ID as string) || '',
       measurementId: (import.meta.env.VITE_FIREBASE_MEASUREMENT_ID as string) || undefined,
     };
-  }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.firebaseConfig);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<FirebaseConfig>;
-    if (parsed.apiKey && parsed.projectId) {
-      return {
-        apiKey: parsed.apiKey,
-        authDomain: parsed.authDomain || `${parsed.projectId}.firebaseapp.com`,
-        projectId: parsed.projectId,
-        storageBucket: parsed.storageBucket || `${parsed.projectId}.firebasestorage.app`,
-        messagingSenderId: parsed.messagingSenderId || '',
-        appId: parsed.appId || '',
-        measurementId: parsed.measurementId,
-      };
-    }
-  } catch {
-    return null;
   }
 
   return null;
@@ -254,6 +264,7 @@ export async function saveDataWithSync(
         version: '1.0',
       }),
     ]);
+    localStorage.setItem(STORAGE_KEYS.lastCloudSyncAt, now);
     return { synced: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error de sincronización';
@@ -304,8 +315,8 @@ export async function loadDataWithSync(): Promise<{
       vegetableMaterials: mergeCollectionsByKey(cloudMaterials, local.vegetableMaterials, 'id'),
       compostSales: cloudSales.length > 0 ? cloudSales : local.compostSales,
       compostInventory: {
-        bulk: Number(cloudInv.bulk) || local.compostInventory.bulk,
-        sifted: Number(cloudInv.sifted) || local.compostInventory.sifted,
+        bulk: inventorySnap.exists() ? Number(cloudInv.bulk) || 0 : local.compostInventory.bulk,
+        sifted: inventorySnap.exists() ? Number(cloudInv.sifted) || 0 : local.compostInventory.sifted,
       },
       siftedDeliverySchedules: mergeCollectionsByKey(
         cloudSchedules,
@@ -315,11 +326,85 @@ export async function loadDataWithSync(): Promise<{
     };
 
     saveLocalData(mergedState);
+    localStorage.setItem(STORAGE_KEYS.lastCloudSyncAt, new Date().toISOString());
     return { state: mergedState, synced: true, projectId };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error al conectar con Firestore';
     return { state: local, synced: false, error: message };
   }
+}
+
+export function subscribeToCloudSync(
+  onRemoteState: (state: AppDataState, projectId: string) => void,
+  onSyncError?: (message: string) => void
+): () => void {
+  const client = getFirestoreClient();
+  if (!client) {
+    return () => {};
+  }
+
+  const { db, projectId } = client;
+  return onSnapshot(
+    collection(db, 'data'),
+    (snapshot) => {
+      if (snapshot.metadata.hasPendingWrites || snapshot.empty) {
+        return;
+      }
+
+      const docsMap = new Map<string, Record<string, unknown>>();
+      snapshot.docs.forEach((docSnap) => {
+        docsMap.set(docSnap.id, docSnap.data() as Record<string, unknown>);
+      });
+
+      const currentLocal = loadLocalData();
+      const pilesDoc = docsMap.get('piles');
+      const recordsDoc = docsMap.get('records');
+      const materialsDoc = docsMap.get('materials');
+      const salesDoc = docsMap.get('sales');
+      const inventoryDoc = docsMap.get('inventory');
+      const schedulesDoc = docsMap.get('schedules');
+
+      const nextState: AppDataState = {
+        piles: pilesDoc
+          ? normalizePiles(Array.isArray(pilesDoc.data) ? (pilesDoc.data as Pile[]) : [])
+          : currentLocal.piles,
+        dailyRecords: recordsDoc
+          ? Array.isArray(recordsDoc.data)
+            ? (recordsDoc.data as DailyRecord[])
+            : []
+          : currentLocal.dailyRecords,
+        vegetableMaterials: materialsDoc
+          ? Array.isArray(materialsDoc.data)
+            ? (materialsDoc.data as VegetableMaterial[])
+            : []
+          : currentLocal.vegetableMaterials,
+        compostSales: salesDoc
+          ? Array.isArray(salesDoc.data)
+            ? (salesDoc.data as CompostSale[])
+            : []
+          : currentLocal.compostSales,
+        compostInventory:
+          inventoryDoc && inventoryDoc.data && typeof inventoryDoc.data === 'object'
+            ? {
+                bulk: Number((inventoryDoc.data as Partial<CompostInventory>).bulk) || 0,
+                sifted: Number((inventoryDoc.data as Partial<CompostInventory>).sifted) || 0,
+              }
+            : currentLocal.compostInventory,
+        siftedDeliverySchedules: schedulesDoc
+          ? Array.isArray(schedulesDoc.data)
+            ? (schedulesDoc.data as DeliverySchedule[])
+            : []
+          : currentLocal.siftedDeliverySchedules,
+      };
+
+      saveLocalData(nextState);
+      localStorage.setItem(STORAGE_KEYS.lastCloudSyncAt, new Date().toISOString());
+      onRemoteState(nextState, projectId);
+    },
+    (error) => {
+      onSyncError?.(error instanceof Error ? error.message : 'Error de sincronización en tiempo real');
+    }
+  );
 }
 
 export async function verifyFirebaseConnection(): Promise<{

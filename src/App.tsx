@@ -40,6 +40,7 @@ import {
   loadLocalData,
   parseBackupJson,
   saveDataWithSync,
+  subscribeToCloudSync,
 } from './utils/storage';
 import {
   generateCompostSalesPdf,
@@ -147,6 +148,7 @@ export default function App() {
   const [driveFolderId, setDriveFolderId] = useState<string>(DEFAULT_DRIVE_FOLDER_ID);
   const [lastSavedExcel, setLastSavedExcel] = useState<DriveFileSummary | null>(null);
   const [lastSavedSheet, setLastSavedSheet] = useState<DriveFileSummary | null>(null);
+  const [syncRevision, setSyncRevision] = useState(0);
 
   const addToast = useCallback(
     (title: string, description?: string, variant: ToastMessage['variant'] = 'info') => {
@@ -202,13 +204,34 @@ export default function App() {
       } else if (res.error) {
         setSyncState('error');
       } else {
+        setCloudProjectId(undefined);
         setSyncState('local');
       }
     });
+
+    const unsubscribeRemote = subscribeToCloudSync(
+      (remoteState, projectId) => {
+        if (!mounted) return;
+        setPiles(remoteState.piles);
+        setDailyRecords(remoteState.dailyRecords);
+        setVegetableMaterials(remoteState.vegetableMaterials);
+        setCompostSales(remoteState.compostSales);
+        setCompostInventory(remoteState.compostInventory);
+        setSchedules(remoteState.siftedDeliverySchedules);
+        setCloudProjectId(projectId);
+        setSyncState('connected');
+      },
+      () => {
+        if (!mounted) return;
+        setSyncState('error');
+      }
+    );
+
     return () => {
       mounted = false;
+      unsubscribeRemote();
     };
-  }, []);
+  }, [syncRevision]);
 
   useEffect(() => {
     const unsubscribe = initWorkspaceAuth(
@@ -226,27 +249,42 @@ export default function App() {
 
   const syncNow = async () => {
     setSyncState('syncing');
-    const res = await saveDataWithSync({
-      piles,
-      dailyRecords,
-      vegetableMaterials,
-      compostSales,
-      compostInventory,
-      siftedDeliverySchedules: schedules,
-    });
-    if (res.synced) {
+    const loaded = await loadDataWithSync();
+    if (!loaded.synced) {
+      if (loaded.error) {
+        setSyncState('error');
+        addToast('Error de sincronización', loaded.error, 'error');
+      } else {
+        setCloudProjectId(undefined);
+        setSyncState('local');
+        addToast(
+          'Modo local activo',
+          'Configura Firebase en Informes y Respaldo o mediante variables VITE_FIREBASE_*.',
+          'info'
+        );
+      }
+      return;
+    }
+
+    setPiles(loaded.state.piles);
+    setDailyRecords(loaded.state.dailyRecords);
+    setVegetableMaterials(loaded.state.vegetableMaterials);
+    setCompostSales(loaded.state.compostSales);
+    setCompostInventory(loaded.state.compostInventory);
+    setSchedules(loaded.state.siftedDeliverySchedules);
+    setCloudProjectId(loaded.projectId);
+
+    const saved = await saveDataWithSync(loaded.state);
+    if (saved.synced) {
       setSyncState('connected');
-      addToast('Sincronización completada', 'Datos guardados en Firebase Firestore.', 'success');
-    } else if (res.error) {
-      setSyncState('error');
-      addToast('Error de sincronización', res.error, 'error');
-    } else {
-      setSyncState('local');
       addToast(
-        'Modo local activo',
-        'Configura Firebase en Informes y Respaldo o mediante variables VITE_FIREBASE_*.',
-        'info'
+        'Sincronización completada',
+        `Datos sincronizados con Firebase Firestore (${loaded.projectId || 'nube'}).`,
+        'success'
       );
+    } else if (saved.error) {
+      setSyncState('error');
+      addToast('Error de sincronización', saved.error, 'error');
     }
   };
 
@@ -1101,6 +1139,7 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         syncState={syncState}
         projectId={cloudProjectId}
+        driveConnected={!workspaceNeedsAuth && Boolean(workspaceUser)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -1183,6 +1222,7 @@ export default function App() {
               onExportBackup={handleExportBackup}
               onImportBackupFile={handleImportBackupFile}
               onSyncNow={syncNow}
+              onFirebaseConfigChanged={() => setSyncRevision((r) => r + 1)}
               syncState={syncState}
               workspaceUser={workspaceUser}
               workspaceNeedsAuth={workspaceNeedsAuth}

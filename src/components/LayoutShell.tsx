@@ -1,12 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  ChevronRight,
   Cloud,
   FileDown,
+  HardDrive,
   Layers,
   Leaf,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   ClipboardCheck,
   Truck,
@@ -24,15 +28,19 @@ interface SidebarProps {
   onCloseMobile: () => void;
   syncState: SyncState;
   projectId?: string;
+  driveConnected?: boolean;
 }
 
-const NAV_ITEMS: Array<{ key: SectionKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+const OPERATIONS_NAV_ITEMS: Array<{
+  key: SectionKey;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
   { key: 'overview', label: 'Resumen General', icon: BarChart3 },
   { key: 'piles', label: 'Estado de Pilas', icon: Layers },
   { key: 'materials', label: 'Material Vegetal', icon: Leaf },
   { key: 'dispatch', label: 'Despachos', icon: Truck },
   { key: 'agenda', label: 'Agenda Entregas', icon: CalendarDays },
-  { key: 'reports', label: 'Informes y Respaldo', icon: FileDown },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -42,94 +50,291 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   syncState,
   projectId,
+  driveConnected = false,
 }) => {
-  const syncLabel =
+  const [collapsed, setCollapsed] = useState(false);
+
+  const cloudStatusBadge =
     syncState === 'connected'
-      ? `Nube conectada${projectId ? ` · ${projectId}` : ''}`
+      ? { text: 'ACTIVO', cls: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300' }
       : syncState === 'syncing'
-        ? 'Sincronizando datos...'
+        ? { text: 'SYNC', cls: 'border-sky-400/50 bg-sky-500/15 text-sky-300' }
         : syncState === 'error'
-          ? 'Modo local (sin conexión nube)'
-          : 'Almacenamiento local activo';
+          ? { text: 'ERROR', cls: 'border-red-400/50 bg-red-500/15 text-red-300' }
+          : { text: 'LOCAL', cls: 'border-slate-500/50 bg-slate-500/20 text-slate-300' };
 
-  const navContent = (
-    <div className="flex h-full flex-col justify-between bg-white border-r border-slate-200">
-      <div>
-        <div className="flex h-16 items-center justify-between px-5 border-b border-slate-200">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-700 text-white">
-              <Leaf className="h-4 w-4" />
+  const renderSidebarContent = (isMobileDrawer: boolean) => {
+    const isCollapsed = !isMobileDrawer && collapsed;
+
+    return (
+      <div className="flex h-full flex-col justify-between bg-[#0a2342] text-white border-r border-[#12325a] select-none">
+        <div className="flex-1 overflow-y-auto">
+          {/* Cabecera institucional */}
+          <div className="flex items-start justify-between gap-2.5 px-4 pt-5 pb-4 border-b border-white/10">
+            <div className={`flex items-center gap-3 min-w-0 ${isCollapsed ? 'justify-center w-full' : ''}`}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-xs">
+                <Leaf className="h-5 w-5 text-[#dc0000]" />
+              </div>
+              {!isCollapsed && (
+                <div className="min-w-0">
+                  <p className="text-sm font-bold tracking-wide uppercase text-white truncate">
+                    COMPOSTOPS
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-tight mt-0.5">
+                    Gestión operativa y control de pilas
+                  </p>
+                </div>
+              )}
             </div>
-            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              CompostOps
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-            aria-label="Cerrar menú"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
 
-        <nav className="p-3 space-y-1" aria-label="Navegación principal">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.key;
-            return (
+            {isMobileDrawer ? (
               <button
-                key={item.key}
                 type="button"
+                onClick={onCloseMobile}
+                className="rounded-lg border border-white/15 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                aria-label="Cerrar menú"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              !isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(true)}
+                  className="rounded-lg border border-white/15 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white shrink-0 cursor-pointer"
+                  aria-label="Contraer menú"
+                  title="Contraer menú"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              )
+            )}
+          </div>
+
+          {isCollapsed && (
+            <div className="px-3 pt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setCollapsed(false)}
+                className="rounded-lg border border-white/15 p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                aria-label="Expandir menú"
+                title="Expandir menú"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Bloque 1: Gestión operativa */}
+          <div className="px-3.5 pt-5 pb-4">
+            {!isCollapsed && (
+              <div className="flex items-center justify-between px-1 mb-3">
+                <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-400">
+                  GESTIÓN DE COMPOST
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${cloudStatusBadge.cls}`}
+                >
+                  {cloudStatusBadge.text}
+                </span>
+              </div>
+            )}
+
+            <nav className="space-y-2" aria-label="Navegación operativa">
+              {OPERATIONS_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    title={isCollapsed ? item.label : undefined}
+                    onClick={() => {
+                      onSelectSection(item.key);
+                      onCloseMobile();
+                    }}
+                    className={`w-full flex items-center ${
+                      isCollapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+                    } py-2.5 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#e10000] text-white shadow-sm'
+                        : 'bg-[#123056] text-slate-100 hover:bg-[#183b68]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-300'}`}
+                      />
+                      {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {!isCollapsed && (
+                      <ChevronRight
+                        className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Bloque 2: Administración */}
+          <div className="mx-3.5 border-t border-white/10 pt-4 pb-4">
+            {!isCollapsed && (
+              <p className="px-1 mb-2.5 text-[11px] font-semibold tracking-wider uppercase text-slate-400">
+                ADMINISTRACIÓN
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                title={isCollapsed ? 'Informes y Respaldo' : undefined}
                 onClick={() => {
-                  onSelectSection(item.key);
+                  onSelectSection('reports');
                   onCloseMobile();
                 }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-emerald-50 text-emerald-800'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                className={`w-full flex items-center ${
+                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                } py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${
+                  activeSection === 'reports'
+                    ? 'bg-[#e10000] text-white font-semibold shadow-sm'
+                    : 'text-slate-200 hover:bg-white/10'
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-700' : 'text-slate-400'}`} />
-                <span className="truncate">{item.label}</span>
+                <span className="flex items-center gap-3 min-w-0">
+                  <FileDown
+                    className={`h-4 w-4 shrink-0 ${
+                      activeSection === 'reports' ? 'text-white' : 'text-slate-300'
+                    }`}
+                  />
+                  {!isCollapsed && <span className="truncate">Informes y Respaldo</span>}
+                </span>
+                {!isCollapsed && (
+                  <ChevronRight
+                    className={`h-4 w-4 shrink-0 ${
+                      activeSection === 'reports' ? 'text-white' : 'text-slate-400'
+                    }`}
+                  />
+                )}
               </button>
-            );
-          })}
-        </nav>
-      </div>
 
-      <div className="p-4 border-t border-slate-200 space-y-2">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <Cloud
-            className={`h-3.5 w-3.5 shrink-0 ${
-              syncState === 'connected'
-                ? 'text-emerald-600'
-                : syncState === 'error'
-                  ? 'text-amber-600'
-                  : 'text-slate-400'
-            }`}
-          />
-          <span className="truncate">{syncLabel}</span>
+              <button
+                type="button"
+                title={isCollapsed ? 'Nube Firestore' : undefined}
+                onClick={() => {
+                  onSelectSection('reports');
+                  onCloseMobile();
+                }}
+                className={`w-full flex items-center ${
+                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                } py-2 rounded-xl text-[13px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Cloud
+                    className={`h-4 w-4 shrink-0 ${
+                      syncState === 'connected'
+                        ? 'text-emerald-400'
+                        : syncState === 'error'
+                          ? 'text-red-400'
+                          : 'text-slate-300'
+                    }`}
+                  />
+                  {!isCollapsed && <span className="truncate">Nube Firestore</span>}
+                </span>
+                {!isCollapsed && (
+                  <span
+                    className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${cloudStatusBadge.cls}`}
+                  >
+                    {cloudStatusBadge.text}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                title={isCollapsed ? 'Google Drive' : undefined}
+                onClick={() => {
+                  onSelectSection('reports');
+                  onCloseMobile();
+                }}
+                className={`w-full flex items-center ${
+                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                } py-2 rounded-xl text-[13px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <HardDrive
+                    className={`h-4 w-4 shrink-0 ${
+                      driveConnected ? 'text-emerald-400' : 'text-slate-300'
+                    }`}
+                  />
+                  {!isCollapsed && <span className="truncate">Google Drive</span>}
+                </span>
+                {!isCollapsed && (
+                  <span
+                    className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${
+                      driveConnected
+                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                        : 'border-slate-500/50 bg-slate-500/20 text-slate-300'
+                    }`}
+                  >
+                    {driveConnected ? 'ACTIVO' : 'LISTO'}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-        <p className="text-xs text-slate-400">Analista MTTO · Gestión de Compost</p>
+
+        {/* Pie operativo sin cuentas de usuario */}
+        <div className="px-4 py-3.5 border-t border-white/10">
+          {isCollapsed ? (
+            <div className="flex justify-center">
+              <Cloud
+                className={`h-4 w-4 ${
+                  syncState === 'connected' ? 'text-emerald-400' : 'text-slate-400'
+                }`}
+              />
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-white truncate">
+                Analista MTTO · Patio Compost
+              </p>
+              <p className="text-[11px] text-slate-300 truncate">
+                {syncState === 'connected'
+                  ? `Sincronizado${projectId ? ` · ${projectId}` : ''}`
+                  : syncState === 'error'
+                    ? 'Sin conexión nube (modo local)'
+                    : 'Almacenamiento local'}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
-      <aside className="hidden lg:block w-64 shrink-0 h-screen sticky top-0">{navContent}</aside>
+      <aside
+        className={`hidden lg:block shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${
+          collapsed ? 'w-20' : 'w-68'
+        }`}
+      >
+        {renderSidebarContent(false)}
+      </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-64 max-w-[80vw] h-full">{navContent}</div>
+          <div className="relative z-10 w-72 max-w-[85vw] h-full">
+            {renderSidebarContent(true)}
+          </div>
         </div>
       )}
     </>
