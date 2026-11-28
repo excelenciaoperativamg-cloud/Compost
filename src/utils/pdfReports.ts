@@ -240,7 +240,7 @@ function applyPdfFooter(doc: jsPDF): void {
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
     doc.text(`Página ${i} de ${pageCount}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-    doc.text('Sistema de Gestión de Compost · Analista MTTO', pageWidth / 2, pageHeight - 5, {
+    doc.text('Sistema de Gestión de Compost · MG Consultores S.A.S', pageWidth / 2, pageHeight - 5, {
       align: 'center',
     });
   }

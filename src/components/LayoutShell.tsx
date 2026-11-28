@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   Cloud,
   FileDown,
@@ -53,6 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   driveConnected = false,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
 
   const cloudStatusBadge =
     syncState === 'connected'
@@ -81,7 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     COMPOSTOPS
                   </p>
                   <p className="text-[11px] text-slate-300 leading-tight mt-0.5">
-                    Gestión operativa y control de pilas
+                    Control y seguimiento de pilas de compostaje.
                   </p>
                 </div>
               )}
@@ -219,69 +221,87 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </button>
 
-              <button
-                type="button"
-                title={isCollapsed ? 'Nube Firestore' : undefined}
-                onClick={() => {
-                  onSelectSection('reports');
-                  onCloseMobile();
-                }}
-                className={`w-full flex items-center ${
-                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2 rounded-xl text-[13px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Cloud
-                    className={`h-4 w-4 shrink-0 ${
-                      syncState === 'connected'
-                        ? 'text-emerald-400'
-                        : syncState === 'error'
-                          ? 'text-red-400'
-                          : 'text-slate-300'
-                    }`}
-                  />
-                  {!isCollapsed && <span className="truncate">Nube Firestore</span>}
-                </span>
-                {!isCollapsed && (
-                  <span
-                    className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${cloudStatusBadge.cls}`}
+              {!isCollapsed && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setConnectionsOpen((prev) => !prev)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    {cloudStatusBadge.text}
-                  </span>
-                )}
-              </button>
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Cloud
+                        className={`h-4 w-4 shrink-0 ${
+                          syncState === 'connected' ? 'text-emerald-400' : 'text-slate-300'
+                        }`}
+                      />
+                      <span className="truncate">Nube y Drive</span>
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 ${
+                        connectionsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-              <button
-                type="button"
-                title={isCollapsed ? 'Google Drive' : undefined}
-                onClick={() => {
-                  onSelectSection('reports');
-                  onCloseMobile();
-                }}
-                className={`w-full flex items-center ${
-                  isCollapsed ? 'justify-center px-2' : 'justify-between px-3'
-                } py-2 rounded-xl text-[13px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <HardDrive
-                    className={`h-4 w-4 shrink-0 ${
-                      driveConnected ? 'text-emerald-400' : 'text-slate-300'
-                    }`}
-                  />
-                  {!isCollapsed && <span className="truncate">Google Drive</span>}
-                </span>
-                {!isCollapsed && (
-                  <span
-                    className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${
-                      driveConnected
-                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-500/50 bg-slate-500/20 text-slate-300'
-                    }`}
-                  >
-                    {driveConnected ? 'ACTIVO' : 'LISTO'}
-                  </span>
-                )}
-              </button>
+                  {connectionsOpen && (
+                    <div className="mt-1 pl-3 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectSection('reports');
+                          onCloseMobile();
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Cloud
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              syncState === 'connected'
+                                ? 'text-emerald-400'
+                                : syncState === 'error'
+                                  ? 'text-red-400'
+                                  : 'text-slate-300'
+                            }`}
+                          />
+                          <span className="truncate">Nube Firestore</span>
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${cloudStatusBadge.cls}`}
+                        >
+                          {cloudStatusBadge.text}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectSection('reports');
+                          onCloseMobile();
+                        }}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <HardDrive
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              driveConnected ? 'text-emerald-400' : 'text-slate-300'
+                            }`}
+                          />
+                          <span className="truncate">Google Drive</span>
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded border text-[10px] font-bold tracking-wide ${
+                            driveConnected
+                              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                              : 'border-slate-500/50 bg-slate-500/20 text-slate-300'
+                          }`}
+                        >
+                          {driveConnected ? 'ACTIVO' : 'LISTO'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -299,7 +319,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : (
             <div className="space-y-0.5">
               <p className="text-xs font-semibold text-white truncate">
-                Analista MTTO · Patio Compost
+                Analista MTTO
               </p>
               <p className="text-[11px] text-slate-300 truncate">
                 {syncState === 'connected'

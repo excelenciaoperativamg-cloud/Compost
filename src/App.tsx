@@ -1240,8 +1240,7 @@ export default function App() {
         </main>
 
         <footer className="border-t border-slate-200 bg-white px-6 py-4 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-          <span>Sistema de Gestión de Compost · Analista MTTO</span>
-          <span>Listo para despliegue en Vercel</span>
+          <span>Sistema de Gestión de Compost · MG Consultores S.A.S</span>
         </footer>
       </div>
 
